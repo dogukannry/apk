@@ -3,3 +3,6 @@ Android 8+ DNS advertisement filter using a local VPN and AdGuard public filteri
 
 ## v0.2
 Opt-in accessibility assistant: selected apps only, explicit Skip Ad / Close Ad buttons only. No simulated reward events, hidden taps, screen recording or upload. Stop VPN while using rewarded ads. Android accessibility permission is required. Device testing pending.
+
+## v0.3
+Manual observation for a single chosen app, up to 10 minutes. Records only visible explicit ad skip/close button appearances and user-reported reward outcome. No network capture, reward callback interception, replay, or hidden UI data. Observation disables automatic skip and requests VPN stop. Copy or delete report locally. APK signing key is ephemeral, so prior version may need uninstall.

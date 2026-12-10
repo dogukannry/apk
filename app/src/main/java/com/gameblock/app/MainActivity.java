@@ -33,6 +33,10 @@ public class MainActivity extends Activity {
         mode.setOnCheckedChangeListener((v, checked) -> { all=checked; save(); update(); });
         start=button("KORUMAYI BAŞLAT",root); start.setOnClickListener(v -> request());
         stop=button("KORUMAYI DURDUR",root); stop.setOnClickListener(v -> stopService(new Intent(this,DnsVpnService.class)));
+        root.addView(label("Gözlem modu",22));
+        root.addView(label("Tek bir oyun seç, gözlemi başlat, oyunda reklamı normal izle. Yalnızca açıkça reklam atlama/kapatma olarak etiketlenen görünür düğmelerin zamanları kaydedilir. Ödül onayları ve ağ paketleri toplanmaz. Gözlem en fazla 10 dakika sürer.",15));
+        Button observe=button("OYUN SEÇ VE GÖZLEMİ BAŞLAT",root); observe.setOnClickListener(v->chooseObservation());
+        Button report=button("GÖZLEMİ BİTİR / RAPORU GÖR",root); report.setOnClickListener(v->showObservation());
         root.addView(label("Akıllı reklam asistanı",22));
         skip=new Switch(this); skip.setText("Geçerli reklam atlama düğmesine otomatik bas"); skip.setTextColor(Color.WHITE); skip.setChecked(getPreferences(0).getBoolean("skip",false)); root.addView(skip);
         skip.setOnCheckedChangeListener((v,checked)->{getPreferences(0).edit().putBoolean("skip",checked).apply(); update();});
@@ -43,6 +47,33 @@ public class MainActivity extends Activity {
         root.addView(label("Asistan yalnızca seçilen oyunlarda çalışır. Ödüllü reklam için DNS korumasını durdurabilirsiniz. Reklamın geçerli atlama düğmesi varsa süre dolmadan basabilir; ödül garantisi yoktur. Görünmeyen veya etiketsiz düğmeler kullanılmaz.",15));
         root.addView(label("Root gerekmez. DNS sorguları AdGuard'ın filtreli DNS sunucularına şifrelenmeden gönderilir. Diğer trafik VPN üzerinden taşınmaz. Ayar değişiklikleri için korumayı durdurup tekrar başlat. Bazı reklamlar veya ödüllü reklamlar çalışmayabilir. Başka VPN ile aynı anda kullanılamaz.",15));
         update();
+    }
+    private void chooseObservation(){
+        if(!AdSkipService.connected){Toast.makeText(this,"Önce erişilebilirlik iznini aç",Toast.LENGTH_LONG).show();return;}
+        Intent i=new Intent(Intent.ACTION_MAIN);i.addCategory(Intent.CATEGORY_LAUNCHER);
+        PackageManager pm=getPackageManager();Map<String,String> apps=new HashMap<>();
+        for(ResolveInfo r:pm.queryIntentActivities(i,0))if(!r.activityInfo.packageName.equals(getPackageName()))apps.put(r.activityInfo.packageName,r.loadLabel(pm).toString());
+        List<String> ids=new ArrayList<>(apps.keySet());ids.sort(Comparator.comparing(x->apps.get(x).toLowerCase(Locale.ROOT)));
+        String[] names=new String[ids.size()];for(int n=0;n<ids.size();n++)names[n]=apps.get(ids.get(n));
+        new AlertDialog.Builder(this).setTitle("Gözlemlenecek oyun").setItems(names,(d,n)->{
+            String pkg=ids.get(n);Intent launch=pm.getLaunchIntentForPackage(pkg);
+            if(launch==null){Toast.makeText(this,"Oyun açılamadı",Toast.LENGTH_SHORT).show();return;}
+            stopService(new Intent(this,DnsVpnService.class));skip.setChecked(false);
+            Observation.start(getPreferences(0),pkg);
+            startActivity(launch);
+        }).setNegativeButton("İptal",null).show();
+    }
+    private void showObservation(){
+        Observation.stop(getPreferences(0));
+        new AlertDialog.Builder(this).setTitle("Gözlem sonucu").setMessage("Reklamı normal izledikten sonra ödülü aldın mı? Bu bilgi yalnızca senin gözlemin olarak rapora eklenir.").setPositiveButton("Evet",(d,w)->reportObservation("Evet")).setNegativeButton("Hayır",(d,w)->reportObservation("Hayır")).setNeutralButton("Belirtme",(d,w)->reportObservation("Belirtilmedi")).show();
+    }
+    private void reportObservation(String reward){
+        String report=Observation.report(getPreferences(0),reward);
+        new AlertDialog.Builder(this).setTitle("Reklam gözlem raporu").setMessage(report).setPositiveButton("Kopyala",(d,w)->{
+            android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("GameBlock gözlemi",report));
+            Toast.makeText(this,"Rapor kopyalandı",Toast.LENGTH_SHORT).show();
+        }).setNeutralButton("Sil",(d,w)->Observation.clear(getPreferences(0))).setNegativeButton("Kapat",null).show();
     }
     private int dp(int n) { return (int)(n*getResources().getDisplayMetrics().density+.5f); }
     private TextView label(String s,int size) { TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(Color.WHITE); t.setPadding(0,dp(12),0,dp(12)); return t; }

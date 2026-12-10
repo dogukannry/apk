@@ -19,6 +19,20 @@ public class AdSkipService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         if(event==null || event.getPackageName()==null)return;
         SharedPreferences prefs=getSharedPreferences("MainActivity",MODE_PRIVATE);
+        if(Observation.active(prefs)){
+            String pkg=event.getPackageName().toString();
+            if(Observation.matches(prefs,pkg)){
+                AccessibilityNodeInfo root=getRootInActiveWindow();
+                if(root!=null){try{
+                    if(root.getPackageName()!=null && pkg.contentEquals(root.getPackageName())){
+                        Set<String> visible=new TreeSet<>();
+                        observe(root,pkg,0,new int[]{0},visible);
+                        Observation.record(prefs,visible);
+                    }
+                }finally{root.recycle();}}
+            }
+            return;
+        }
         if(!prefs.getBoolean("skip",false))return;
         String pkg=event.getPackageName().toString();
         if(!prefs.getStringSet("apps",Collections.emptySet()).contains(pkg))return;
@@ -29,6 +43,15 @@ public class AdSkipService extends AccessibilityService {
             if(root.getPackageName()==null || !pkg.contentEquals(root.getPackageName()))return;
             if(scan(root,pkg,0,new int[]{0})){lastClick=SystemClock.elapsedRealtime();clicks.incrementAndGet();}
         }finally{root.recycle();}
+    }
+    private void observe(AccessibilityNodeInfo node,String pkg,int depth,int[] count,Set<String> visible){
+        if(depth>25||++count[0]>450||node.getPackageName()==null||!pkg.contentEquals(node.getPackageName()))return;
+        if(node.isVisibleToUser()&&node.isEnabled()&&(known(node.getText())||known(node.getContentDescription()))){
+            boolean clickable=node.isClickable();
+            if(!clickable){AccessibilityNodeInfo parent=node.getParent();if(parent!=null){try{clickable=parent.isVisibleToUser()&&parent.isEnabled()&&parent.isClickable()&&parent.getPackageName()!=null&&pkg.contentEquals(parent.getPackageName());}finally{parent.recycle();}}}
+            if(clickable){CharSequence value=known(node.getText())?node.getText():node.getContentDescription();String v=value.toString().toLowerCase(Locale.ROOT);visible.add(v.contains("close")||v.contains("kapat")?"Kapatma düğmesi":"Atlama düğmesi");}
+        }
+        for(int i=0;i<node.getChildCount();i++){AccessibilityNodeInfo child=node.getChild(i);if(child!=null){try{observe(child,pkg,depth+1,count,visible);}finally{child.recycle();}}}
     }
     private static boolean known(CharSequence value){
         return value!=null && LABELS.contains(value.toString().trim().toLowerCase(Locale.forLanguageTag("tr")).replace('ı','i').replace("reklami","reklamı"))
