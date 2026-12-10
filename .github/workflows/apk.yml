@@ -15,11 +15,26 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - run: gradle --no-daemon :app:assembleDebug
+      - name: Compile and sign APK directly (no Maven)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$SDK/build-tools/35.0.0"
+          JAR="$SDK/platforms/android-35/android.jar"
+          mkdir -p out/gen out/classes out/dex
+          "$BT/aapt2" compile --dir app/src/main/res -o out/resources.zip
+          "$BT/aapt2" link -I "$JAR" --manifest app/src/main/AndroidManifest.xml --rename-manifest-package com.gameblock.app --min-sdk-version 26 --target-sdk-version 35 --version-code 2 --version-name 0.2 --java out/gen -o out/unsigned.apk out/resources.zip
+          find app/src/main/java out/gen -name '*.java' > out/sources.txt
+          javac --release 8 -encoding UTF-8 -cp "$JAR" -d out/classes @out/sources.txt
+          jar cf out/classes.jar -C out/classes .
+          "$BT/d8" --lib "$JAR" --min-api 26 --output out/dex out/classes.jar
+          (cd out/dex && zip -q ../unsigned.apk classes*.dex)
+          "$BT/zipalign" -f 4 out/unsigned.apk out/aligned.apk
+          keytool -genkeypair -keystore out/debug.jks -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          "$BT/apksigner" sign --ks out/debug.jks --ks-pass pass:android --key-pass pass:android --out out/GameBlock-v0.2.apk out/aligned.apk
+          "$BT/apksigner" verify --verbose out/GameBlock-v0.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: GameBlock-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GameBlock-v0.2
+          path: out/GameBlock-v0.2.apk
