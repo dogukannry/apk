@@ -14,7 +14,8 @@ public class MainActivity extends Activity {
     private boolean all;
     private TextView state, info;
     private Button start, stop, pick;
-    private Switch mode;
+    private Switch mode, skip;
+    private TextView skipState;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() { public void run() { update(); handler.postDelayed(this, 1000); } };
     @Override public void onCreate(Bundle b) {
@@ -32,6 +33,14 @@ public class MainActivity extends Activity {
         mode.setOnCheckedChangeListener((v, checked) -> { all=checked; save(); update(); });
         start=button("KORUMAYI BAŞLAT",root); start.setOnClickListener(v -> request());
         stop=button("KORUMAYI DURDUR",root); stop.setOnClickListener(v -> stopService(new Intent(this,DnsVpnService.class)));
+        root.addView(label("Akıllı reklam asistanı",22));
+        skip=new Switch(this); skip.setText("Geçerli reklam atlama düğmesine otomatik bas"); skip.setTextColor(Color.WHITE); skip.setChecked(getPreferences(0).getBoolean("skip",false)); root.addView(skip);
+        skip.setOnCheckedChangeListener((v,checked)->{getPreferences(0).edit().putBoolean("skip",checked).apply(); update();});
+        skipState=label("",15); root.addView(skipState);
+        Button settings=button("ERİŞİLEBİLİRLİK İZNİ",root); settings.setOnClickListener(v->{
+            new AlertDialog.Builder(this).setTitle("Reklam asistanı izni").setMessage("Yalnızca seçtiğiniz uygulamalarda görünür reklam atlama/kapatma düğmelerini algılar ve bunlara basar. Ekran içeriği cihaz dışına gönderilmez. Ödül doğrulaması değiştirilmez. İzin vermek için Android ayarlarında GameBlock reklam asistanını etkinleştirin.").setPositiveButton("Ayarları aç",(d,w)->startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).setNegativeButton("İptal",null).show();
+        });
+        root.addView(label("Asistan yalnızca seçilen oyunlarda çalışır. Ödüllü reklam için DNS korumasını durdurabilirsiniz. Reklamın geçerli atlama düğmesi varsa süre dolmadan basabilir; ödül garantisi yoktur. Görünmeyen veya etiketsiz düğmeler kullanılmaz.",15));
         root.addView(label("Root gerekmez. DNS sorguları AdGuard'ın filtreli DNS sunucularına şifrelenmeden gönderilir. Diğer trafik VPN üzerinden taşınmaz. Ayar değişiklikleri için korumayı durdurup tekrar başlat. Bazı reklamlar veya ödüllü reklamlar çalışmayabilir. Başka VPN ile aynı anda kullanılamaz.",15));
         update();
     }
@@ -51,7 +60,7 @@ public class MainActivity extends Activity {
     private void request(){ if(!all&&selected.isEmpty()){Toast.makeText(this,"Önce uygulama seç",Toast.LENGTH_SHORT).show();return;} Intent i=VpnService.prepare(this); if(i!=null)startActivityForResult(i,VPN_REQUEST);else launch(); }
     @Override protected void onActivityResult(int r,int c,Intent data){super.onActivityResult(r,c,data);if(r==VPN_REQUEST&&c==RESULT_OK)launch();}
     private void launch(){Intent i=new Intent(this,DnsVpnService.class);i.putExtra("all",all);i.putStringArrayListExtra("apps",new ArrayList<>(selected));startForegroundService(i);}
-    private void update(){boolean active=DnsVpnService.active;state.setText(active?"Koruma aktif":"Koruma kapalı");state.setTextColor(active?0xff69e6ad:0xffcbd5e1);info.setText((all?"Tüm uygulamalar":selected.size()+" uygulama seçildi")+"\nDNS yanıtı: "+DnsVpnService.answered.get()+"\nZaman aşımı/hata: "+DnsVpnService.failed.get()+(DnsVpnService.error.isEmpty()?"":"\n"+DnsVpnService.error));mode.setEnabled(!active);pick.setEnabled(!all&&!active);start.setEnabled(!active);stop.setEnabled(active);}
+    private void update(){boolean active=DnsVpnService.active;state.setText(active?"Koruma aktif":"Koruma kapalı");state.setTextColor(active?0xff69e6ad:0xffcbd5e1);info.setText((all?"Tüm uygulamalar":selected.size()+" uygulama seçildi")+"\nDNS yanıtı: "+DnsVpnService.answered.get()+"\nZaman aşımı/hata: "+DnsVpnService.failed.get()+(DnsVpnService.error.isEmpty()?"":"\n"+DnsVpnService.error));mode.setEnabled(!active);pick.setEnabled(!active);start.setEnabled(!active);stop.setEnabled(active); if(skipState!=null)skipState.setText("Asistan: "+(AdSkipService.connected && skip.isChecked()?"Etkin":"Kapalı")+"\nSeçili uygulama: "+selected.size()+"\nOtomatik atlama: "+AdSkipService.clicks.get());}
     @Override protected void onResume(){super.onResume();handler.post(refresh);}
     @Override protected void onPause(){handler.removeCallbacks(refresh);super.onPause();}
 }
